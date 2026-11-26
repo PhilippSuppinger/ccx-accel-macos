@@ -2,6 +2,8 @@
 
 CalculiX 2.24 (`ccx`) built natively for Apple Silicon. It uses Apple Accelerate as the sparse linear solver and keeps SPOOLES built in as a fallback.
 
+**Download (v1.0.0):** [Solver (command line)](https://github.com/PhilippSuppinger/ccx-accel-macos/releases/download/v1.0.0/ccx-accel-macos-arm64.zip) · [CCX Queue app (drag and drop, solver included)](https://github.com/PhilippSuppinger/ccx-accel-macos/releases/download/v1.0.0/CCX-Queue-macos-arm64.zip) · [all releases](https://github.com/PhilippSuppinger/ccx-accel-macos/releases)
+
 > **Beta:** verified against 775 test decks (see [Verification](#verification)), but not yet proven in long-term production use. Please report problems as issues.
 
 - **Fast:** factorization runs on Apple Accelerate's sparse solvers. On a frame model with 2.4 M unknowns (M3 Pro) it takes **37 s**, compared with 64 s for SPOOLES and 235 s for PARDISO in a Windows VM (details under [Performance](#performance)).
