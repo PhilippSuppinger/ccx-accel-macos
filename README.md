@@ -36,6 +36,18 @@ Diagnose: `CCX_ACCEL_DEBUG=1 ccx …` gibt für jede Lösung Zerlegungsart und R
 
 In anderen Programmen (FreeCAD FEM, PrePoMax-Port u. a.) trägt man als CalculiX-Programm den Pfad zu `bin/ccx` ein.
 
+## App: CCX Queue (Drag and Drop)
+
+`CCX Queue.app` ist ein Fenster, in das man `.inp`-Dateien zieht. Die Rechnung startet sofort, die Ergebnisse landen neben dem Deck. Das geht auch, wenn das Deck in einer Windows-VM (z. B. PrePoMax) erstellt wurde und in einem freigegebenen Ordner liegt. Decks kann man auch aufs Dock-Symbol ziehen oder über „Öffnen mit“ starten.
+
+- **Zahnrad / ⌘,**: Kerne, Arbeitsspeicher-Budget, Löser.
+- **Planung:** Die App schätzt den Speicherbedarf aus der Deckgröße (etwa das 40-Fache).
+  - Große Decks (mehr als das halbe RAM-Budget) laufen allein mit allen Kernen.
+  - Kleine Decks laufen parallel mit je 2 Kernen, solange Kerne und RAM reichen.
+  - Alles Weitere wartet in der Schlange.
+
+Bauen: `app/build_app.sh` (nur Xcode Command Line Tools). Das Skript packt `bin/`, `lib/` und `share/` in die App.
+
 ## Verifikation
 
 Testkorpus mit 775 Decks: CalculiX-Testsuite 2.24 mit Referenzergebnissen, FreeCAD-FEM-Tests, CalculiX-Examples, Lastvarianten und Sandwich-Composite-Streifen mit analytischer Lösung. Ergebnisse siehe `tests/ERGEBNIS.md`, Ablauf siehe `tests/corpus.py`.

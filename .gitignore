@@ -4,3 +4,4 @@ build/
 tests/runs/
 *.zip
 .DS_Store
+CCX Queue.app/
