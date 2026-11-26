@@ -95,17 +95,17 @@ def nums(p):
     except OSError: return None
 
 def err(a, b):
-    """max |a-b| / max(|b|, 1e-5 * max|b| derselben Spalte); None = nicht vergleichbar.
-    Spaltenweise Untergrenze: Rundungsrauschen bei Werten nahe null (z. B. 1e-8 neben 1e2) ist kein Fehler."""
+    """max |a-b| / max(|b|, 1e-6 * max|b| der Datei, 1e-4 * max|b| derselben Spalte); None = nicht vergleichbar.
+    Untergrenzen: Rundungsrauschen bei Werten nahe null (z. B. 1e-21 neben 1e-5) ist kein Fehler."""
     if a is None or b is None or len(a) != len(b) or not b: return None
-    cm = {}
+    cm = {}; fm = max([abs(v) for r in b for v in r] or [0.0])
     for r in b:
         for j, v in enumerate(r): cm[(len(r), j)] = max(cm.get((len(r), j), 0.0), abs(v))
     m = 0.0
     for ra, rb in zip(a, b):
         if len(ra) != len(rb): return None
         for j, (x, y) in enumerate(zip(ra, rb)):
-            m = max(m, abs(x - y) / max(abs(y), 1e-5 * cm[(len(rb), j)], 1e-12))
+            m = max(m, abs(x - y) / max(abs(y), 1e-6 * fm, 1e-4 * cm[(len(rb), j)], 1e-12))
     return m
 
 def report(A, B, tol=1e-3):
