@@ -127,7 +127,7 @@ static void solve_one(Slot *s, const double *b, double *x) {
       SparseSolve(s->F, (DenseVector_Double){.count = N, .data = dx});
       for (int i = 0; i < N; i++) x[i] += dx[i];
       double rn = resid(s, b, x, r);
-      if (dbg) fprintf(stderr, "[accel]   Nachiteration %d: %.3e -> %.3e\n", it + 1, rr, rn);
+      if (dbg) fprintf(stderr, "[accel]   refinement %d: %.3e -> %.3e\n", it + 1, rr, rn);
       if (!(rn < 0.5 * rr)) { if (rn < rr) rr = rn; break; }
       rr = rn;
     }
