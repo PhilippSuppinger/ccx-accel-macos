@@ -1,8 +1,8 @@
-"""Sandwichstreifen (S8R, *SHELL SECTION COMPOSITE) mit analytischer Referenz (Sandwich-Balkentheorie).
+"""Sandwich strip (S8R, *SHELL SECTION COMPOSITE) with analytical reference (sandwich beam theory).
 Aufruf: python3 sandwich.py <name> <deckwinkel> [nx ny]   z.B. 0, 90, 45 (Decklagen +w/-w/Kern/-w/+w)
 Streifen L=500 x b=50, beidseitig gelenkig, Flaechenlast q=0.01 MPa.
-Decklagen CFK-UD (E1=135000, E2=10000, G12=5000, nu12=0.3), je 2 x 0.5 mm; Kern PU-Schaum E=70, nu=0.3, c=20 mm.
-Referenz (nur 0/90 Grad): w = 5 q b L^4 /(384 D) + q b L^2 /(8 S), D = Ef b t d^2/2 + Ef b t^3/6, S = Gc b d^2/c."""
+Face sheets CFRP UD (E1=135000, E2=10000, G12=5000, nu12=0.3), each 2 x 0.5 mm; core PU foam E=70, nu=0.3, c=20 mm.
+Reference (0/90 deg only): w = 5 q b L^4 /(384 D) + q b L^2 /(8 S), D = Ef b t d^2/2 + Ef b t^3/6, S = Gc b d^2/c."""
 import sys, math
 L, B, Q = 500.0, 50.0, 0.01
 E1, E2, G12, NU12 = 135000.0, 10000.0, 5000.0, 0.3
@@ -49,4 +49,4 @@ if __name__ == '__main__':
     name, ang = sys.argv[1], int(sys.argv[2])
     nx, ny = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (100, 10)
     dof = write(name, ang, nx, ny); r = ref(ang)
-    print(name, 'Winkel', ang, 'DOF ~', dof, 'Referenz w =', '%.4f mm' % r if r else 'keine (nur Solververgleich)')
+    print(name, 'angle', ang, 'DOF ~', dof, 'reference w =', '%.4f mm' % r if r else 'none (solver comparison only)')

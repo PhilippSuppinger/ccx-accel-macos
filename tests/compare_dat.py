@@ -1,6 +1,6 @@
-"""Vergleicht CalculiX-.dat-Ausgaben mit Referenz (.dat.ref) oder einem zweiten Lauf.
-Aufruf: python3 compare_dat.py <liste> <dirA> [<dirB>]   (ohne dirB: gegen .dat.ref in dirA)
-Fehlermass je Test: max |a-b| / max(|b|, 1e-6 * max|b| der Datei)."""
+"""Compares CalculiX .dat output with a reference (.dat.ref) or a second run.
+Usage: python3 compare_dat.py <list> <dirA> [<dirB>]   (without dirB: against .dat.ref in dirA)
+Error per test: max |a-b| / max(|b|, 1e-6 * max|b| of the file)."""
 import re, sys, os
 num = re.compile(r'[-+]?\d*\.\d+(?:[eE][-+]?\d+)?|[-+]?\d+[eE][-+]?\d+')
 

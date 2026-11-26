@@ -1,7 +1,7 @@
-/* SPOOLES 2.2 als Rueckfall-Loeser fuer accel_pardiso.c.
- * Nachbau des CalculiX-Aufrufs (spooles.c): Ordnung orderViaBestOfNDandMS(800,1000,64), Pivotisierung an,
- * tau = 100, droptol = 0 (exakte Zerlegung). Eingabe: CSR 1-basiert wie fuer PARDISO
- * (symmetrisch: obere Haelfte inkl. Diagonale; unsymmetrisch: volle Matrix).
+/* SPOOLES 2.2 as fallback solver for accel_pardiso.c.
+ * Mirrors the CalculiX call (spooles.c): ordering orderViaBestOfNDandMS(800,1000,64), pivoting on,
+ * tau = 100, droptol = 0 (exact factorization). Input: 1-based CSR as for PARDISO
+ * (symmetric: upper half incl. diagonal; unsymmetric: full matrix).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,7 +27,7 @@ void spf_free(SpFac *f) {
   free(f);
 }
 
-/* sym: 1 = symmetrisch (obere Haelfte), 0 = unsymmetrisch (voll). Rueckgabe NULL bei Fehlschlag. */
+/* sym: 1 = symmetric (upper half), 0 = unsymmetric (full). Returns NULL on failure. */
 SpFac *spf_factor(int n, int sym, const int *ia, const int *ja, const double *a) {
   SpFac *f = calloc(1, sizeof(SpFac)); f->n = n; f->sym = sym;
   int symflag = sym ? SPOOLES_SYMMETRIC : SPOOLES_NONSYMMETRIC, error = -1;
@@ -58,7 +58,7 @@ SpFac *spf_factor(int n, int sym, const int *ia, const int *ja, const double *a)
   Chv *root = FrontMtx_factorInpMtx(f->front, f->A, 100.0, 0.0, cm, &error, cpus, stats, 0, stderr);
   ChvManager_free(cm);
   if (root != NULL || error >= 0) {
-    fprintf(stderr, "[accel] SPOOLES-Rueckfall: Zerlegung fehlgeschlagen (error=%d)\n", error);
+    fprintf(stderr, "[accel] SPOOLES fallback: factorization failed (error=%d)\n", error);
     spf_free(f); return NULL;
   }
   FrontMtx_postProcess(f->front, 0, stderr);

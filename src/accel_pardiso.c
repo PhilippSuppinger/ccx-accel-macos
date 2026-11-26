@@ -1,16 +1,16 @@
-/* Ersatz fuer MKL pardiso_ auf Basis von Apple Accelerate (Sparse Solvers), fuer CalculiX auf Apple Silicon. v4
+/* Replacement for MKL pardiso_ based on Apple Accelerate (Sparse Solvers), for CalculiX on Apple Silicon. v4
  *
- * CalculiX (pardiso.c, pardiso_cp.c) uebergibt CSR 1-basiert:
- *   mtype -2/2: symmetrisch, obere Haelfte inkl. Diagonale (= untere Haelfte als CSC) -> SparseSymmetric/Lower
- *   mtype 1/11: unsymmetrisch, volle Matrix zeilenweise -> nach CSC umsortiert -> LU
- * Phasen: 11/12/22 Analyse+Zerlegung, 33/13/23 Loesen, <=0 Freigeben. Je Handle (pt-Adresse) eine Zerlegung,
- * CalculiX haelt pt und ptcp gleichzeitig offen.
+ * CalculiX (pardiso.c, pardiso_cp.c) passes 1-based CSR:
+ *   mtype -2/2: symmetric, upper half incl. diagonal (= lower half as CSC) -> SparseSymmetric/Lower
+ *   mtype 1/11: unsymmetric, full matrix row-wise -> reordered to CSC -> LU
+ * Phases: 11/12/22 analysis+factorization, 33/13/23 solve, <=0 release. One factorization per handle (pt address);
+ * CalculiX keeps pt and ptcp open at the same time.
  *
- * Absicherung (SPOOLES-Verhalten als Massstab, siehe solver-mathematik.md):
- *   1. symmetrisch: Cholesky; scheitert er -> LDL^T mit Schwellwert-Pivotisierung (Toleranz 0.01 = SPOOLES tau 100)
- *   2. nach jeder Loesung relatives Residuum ||Ax-b||/||b||; > 1e-10 -> bis zu 5 Nachiterationen
- *   3. Zerlegung scheitert oder Residuum bleibt > 1e-6 -> Rueckfall auf SPOOLES (gleiche Einstellungen wie CalculiX)
- *   CCX_ACCEL_DEBUG=1: Protokoll je Loesung; CCX_ACCEL_FORCE_SPOOLES=1: immer SPOOLES (Test des Rueckfalls).
+ * Safeguards (SPOOLES behaviour as the benchmark):
+ *   1. symmetric: Cholesky; if it fails -> LDL^T with threshold pivoting (tolerance 0.01 = SPOOLES tau 100)
+ *   2. after each solve relative residual ||Ax-b||/||b||; > 1e-10 -> up to 5 refinement steps
+ *   3. factorization fails or residual stays > 1e-6 -> fallback to SPOOLES (same settings as CalculiX)
+ *   CCX_ACCEL_DEBUG=1: log per solve; CCX_ACCEL_FORCE_SPOOLES=1: always SPOOLES (tests the fallback).
  */
 #include <Accelerate/Accelerate.h>
 #include <stdio.h>
@@ -18,7 +18,7 @@
 #include <string.h>
 #include <math.h>
 
-typedef int ITG; /* CalculiX ohne -DINTSIZE64 */
+typedef int ITG; /* CalculiX without -DINTSIZE64 */
 typedef struct SpFac SpFac;
 SpFac *spf_factor(int n, int sym, const int *ia, const int *ja, const double *a);
 void spf_solve(SpFac *f, const double *b, double *x);
@@ -30,8 +30,8 @@ void spf_free(SpFac *f);
 
 typedef struct {
   void *pt; SparseOpaqueFactorization_Double F; int have; long *cs; int *ri;
-  int mtype, n; double *a; ITG *ia, *ja;   /* a/ia/ja: CalculiX-Speicher, lebt bis Phase <= 0 */
-  SpFac *sp;                               /* SPOOLES-Rueckfall (NULL = nicht aktiv) */
+  int mtype, n; double *a; ITG *ia, *ja;   /* a/ia/ja: CalculiX memory, valid until phase <= 0 */
+  SpFac *sp;                               /* SPOOLES fallback (NULL = inactive) */
 } Slot;
 static Slot S[8];
 static int dbg = -1, force_sp = -1;
@@ -40,7 +40,7 @@ static int envon(const char *k) { const char *v = getenv(k); return v && v[0] ==
 static Slot *slot(void *pt) {
   for (int i = 0; i < 8; i++) if (S[i].pt == pt) return &S[i];
   for (int i = 0; i < 8; i++) if (!S[i].pt) { S[i].pt = pt; return &S[i]; }
-  fprintf(stderr, "*ERROR in accel_pardiso: zu viele gleichzeitige Systeme\n"); exit(201);
+  fprintf(stderr, "*ERROR in accel_pardiso: too many simultaneous systems\n"); exit(201);
 }
 
 static void release(Slot *s) {
@@ -51,7 +51,7 @@ static void release(Slot *s) {
 
 static int is_sym(int mtype) { return mtype == -2 || mtype == 2; }
 
-/* y = A x mit CalculiX-CSR (symmetrisch: obere Haelfte gespiegelt) */
+/* y = A x with CalculiX CSR (symmetric: upper half mirrored) */
 static void matvec(Slot *s, const double *x, double *y) {
   int N = s->n, sym = is_sym(s->mtype);
   memset(y, 0, sizeof(double) * N);
@@ -63,7 +63,7 @@ static void matvec(Slot *s, const double *x, double *y) {
     }
 }
 
-/* r = b - A x, Rueckgabe ||r||/||b|| */
+/* r = b - A x, returns ||r||/||b|| */
 static double resid(Slot *s, const double *b, const double *x, double *r) {
   matvec(s, x, r);
   double rn = 0, bn = 0;
@@ -72,7 +72,7 @@ static double resid(Slot *s, const double *b, const double *x, double *r) {
 }
 
 static int sp_factor(Slot *s, const char *why) {
-  fprintf(stderr, "[accel] Rueckfall auf SPOOLES: %s (N=%d, mtype=%d)\n", why, s->n, s->mtype);
+  fprintf(stderr, "[accel] fallback to SPOOLES: %s (N=%d, mtype=%d)\n", why, s->n, s->mtype);
   s->sp = spf_factor(s->n, is_sym(s->mtype), s->ia, s->ja, s->a);
   return s->sp != NULL;
 }
@@ -107,22 +107,22 @@ static int accel_factor(Slot *s) {
     SparseMatrix_Double A = {.structure = {.rowCount = N, .columnCount = N, .columnStarts = s->cs, .rowIndices = s->ri,
                                            .attributes = att, .blockSize = 1}, .data = v2};
     s->F = SparseFactor(SparseFactorizationLU, A);
-    free(v2);  /* SparseFactor kopiert die Werte */
+    free(v2);  /* SparseFactor copies the values */
   }
   if (s->F.status != SparseStatusOK) { SparseCleanup(s->F); return 0; }
   s->have = 1;
-  if (dbg) fprintf(stderr, "[accel] mtype=%d N=%d nnz=%ld Zerlegung=%d\n", s->mtype, N, nnz, (int)s->F.symbolicFactorization.type);
+  if (dbg) fprintf(stderr, "[accel] mtype=%d N=%d nnz=%ld factorization=%d\n", s->mtype, N, nnz, (int)s->F.symbolicFactorization.type);
   return 1;
 }
 
-/* Loest A x = b fuer einen rechten Seitenvektor, mit Kontrolle und Rueckfall. */
+/* Solves A x = b for one right-hand side, with checking and fallback. */
 static void solve_one(Slot *s, const double *b, double *x) {
   int N = s->n; double *r = malloc(sizeof(double) * N), *dx = malloc(sizeof(double) * N), rr = INFINITY;
   if (s->have && !s->sp) {
     memcpy(x, b, sizeof(double) * N);
     SparseSolve(s->F, (DenseVector_Double){.count = N, .data = x});
     rr = resid(s, b, x, r);
-    for (int it = 0; it < MAX_REFINE && rr > TOL_REFINE; it++) {   /* Nachiteration */
+    for (int it = 0; it < MAX_REFINE && rr > TOL_REFINE; it++) {   /* iterative refinement */
       memcpy(dx, r, sizeof(double) * N);
       SparseSolve(s->F, (DenseVector_Double){.count = N, .data = dx});
       for (int i = 0; i < N; i++) x[i] += dx[i];
@@ -131,9 +131,9 @@ static void solve_one(Slot *s, const double *b, double *x) {
       if (!(rn < 0.5 * rr)) { if (rn < rr) rr = rn; break; }
       rr = rn;
     }
-    if (dbg) fprintf(stderr, "[accel] Loesung: rel. Residuum %.3e\n", rr);
+    if (dbg) fprintf(stderr, "[accel] solve: rel. residual %.3e\n", rr);
     if (!(rr <= TOL_FALLBACK)) {
-      char why[64]; snprintf(why, sizeof why, "Residuum %.1e nach Nachiteration", rr);
+      char why[64]; snprintf(why, sizeof why, "residual %.1e after refinement", rr);
       sp_factor(s, why);
     }
   }
@@ -141,8 +141,8 @@ static void solve_one(Slot *s, const double *b, double *x) {
     double *xs = malloc(sizeof(double) * N);
     spf_solve(s->sp, b, xs);
     double rs = resid(s, b, xs, r);
-    if (dbg || rr < INFINITY) fprintf(stderr, "[accel] SPOOLES-Loesung: rel. Residuum %.3e\n", rs);
-    if (!(rs >= rr)) memcpy(x, xs, sizeof(double) * N);   /* die bessere Loesung nehmen */
+    if (dbg || rr < INFINITY) fprintf(stderr, "[accel] SPOOLES solve: rel. residual %.3e\n", rs);
+    if (!(rs >= rr)) memcpy(x, xs, sizeof(double) * N);   /* keep the better solution */
     free(xs);
   }
   free(r); free(dx);
@@ -157,9 +157,9 @@ void pardiso_(void *pt, ITG *maxfct, ITG *mnum, ITG *mtype, ITG *phase, ITG *n, 
   if (*phase == 11 || *phase == 12 || *phase == 22) {
     release(s);
     s->mtype = *mtype; s->n = *n; s->a = a; s->ia = ia; s->ja = ja;
-    if (force_sp) { if (!sp_factor(s, "erzwungen (CCX_ACCEL_FORCE_SPOOLES)")) *error = -4; }
-    else if (!accel_factor(s) && !sp_factor(s, "Accelerate-Zerlegung fehlgeschlagen")) {
-      fprintf(stderr, "*ERROR in accel_pardiso: Matrix weder mit Accelerate noch mit SPOOLES zerlegbar (singulaer?)\n");
+    if (force_sp) { if (!sp_factor(s, "forced (CCX_ACCEL_FORCE_SPOOLES)")) *error = -4; }
+    else if (!accel_factor(s) && !sp_factor(s, "Accelerate factorization failed")) {
+      fprintf(stderr, "*ERROR in accel_pardiso: matrix could not be factored by Accelerate or SPOOLES (singular?)\n");
       *error = -4;
     }
     return;

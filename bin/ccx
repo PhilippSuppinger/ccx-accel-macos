@@ -1,14 +1,14 @@
 #!/bin/bash
-# ccx – CalculiX 2.24 nativ fuer Apple Silicon mit Apple-Accelerate-Loeser (Rueckfall SPOOLES eingebaut)
+# ccx – CalculiX 2.24 native for Apple Silicon with Apple Accelerate solver (SPOOLES fallback built in)
 #
-#   ccx pfad/zum/modell.inp            Ergebnisse (.frd .dat .sta .cvg) landen neben dem Deck
-#   ccx modell                         wie das Original: Jobname im aktuellen Ordner
-#   Optionen (vor dem Deck):
-#     --solver auto|accel|spooles|deck  auto (Standard): Accelerate fuer linear-statische Decks, sonst SPOOLES
-#                                       accel: Accelerate fuer alles; spooles: nur SPOOLES; deck: SOLVER= aus dem Deck
-#     -t N                              Threads fuer Matrixaufbau/Spannungen (Standard 4)
-#   Umgebung: CCX_ACCEL_DEBUG=1 (Residuen je Loesung), CCX_ACCEL_FORCE_SPOOLES=1
-# Das Deck des Nutzers bleibt unveraendert; fuer den Lauf wird SOLVER= in einer Kopie gesetzt und danach zurueckgestellt.
+#   ccx path/to/model.inp              results (.frd .dat .sta .cvg) are written next to the deck
+#   ccx model                          like the original: job name in the current folder
+#   Options (before the deck):
+#     --solver auto|accel|spooles|deck  auto (default): Accelerate for linear static decks, else SPOOLES
+#                                       accel: Accelerate for all; spooles: SPOOLES only; deck: SOLVER= from deck
+#     -t N                              threads (default 4)
+#   Environment: CCX_ACCEL_DEBUG=1 (residual per solve), CCX_ACCEL_FORCE_SPOOLES=1
+# The user's deck is left unchanged: SOLVER= is set for the run and the original restored afterwards.
 set -u
 HERE=$(cd "$(dirname "$(readlink "$0" || echo "$0")")" && pwd)
 case "$HERE" in /*) ;; *) HERE=$(cd "$(dirname "$0")" && pwd);; esac
@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --solver) mode=$2; shift 2;;
     -t) np=$2; shift 2;;
-    -i) shift;;                       # Kompatibilitaet: ccx -i job
+    -i) shift;;                       # compatibility: ccx -i job
     -v|--version) exec "$BIN" -v;;
     -h|--help) sed -n '2,13p' "$0"; exit 0;;
     *) break;;
@@ -29,7 +29,7 @@ done
 deck=$1; deck=${deck%.inp}
 dir=$(dirname "$deck"); job=$(basename "$deck")
 cd "$dir" || exit 1
-[ -f "$job.inp" ] || { echo "ccx: $dir/$job.inp nicht gefunden" >&2; exit 1; }
+[ -f "$job.inp" ] || { echo "ccx: $dir/$job.inp not found" >&2; exit 1; }
 export OMP_NUM_THREADS=$np CCX_NPROC_EQUATION_SOLVER=$np CCX_NPROC_STIFFNESS=$np CCX_NPROC_RESULTS=$np
 if [ "$mode" != deck ]; then
   bak=".$job.inp.ccx-orig.$$"; cp -p "$job.inp" "$bak"
@@ -38,13 +38,13 @@ if [ "$mode" != deck ]; then
     auto)    r=$("$ROUTE" "$job" linear);;
     accel)   r=$("$ROUTE" "$job" all);;
     spooles) "$ROUTE" "$job" all >/dev/null; sed -i '' -E 's/SOLVER *= *PARDISO/SOLVER=SPOOLES/I' "$job.inp"; r=spooles;;
-    *) echo "ccx: unbekannter Modus $mode" >&2; exit 1;;
+    *) echo "ccx: unknown mode $mode" >&2; exit 1;;
   esac
-  echo "ccx: $dir/$job.inp  Loeser: $r" >&2
+  echo "ccx: $dir/$job.inp  solver: $r" >&2
 fi
 "$BIN" -i "$job"; rc=$?
 if [ $rc -ne 0 ] && [ "$mode" != deck ] && [ "${r:-}" = accel ]; then
-  echo "ccx: Accelerate-Lauf rc=$rc -> Wiederholung mit SPOOLES" >&2
+  echo "ccx: Accelerate run rc=$rc -> retrying with SPOOLES" >&2
   sed -i '' -E 's/SOLVER *= *PARDISO/SOLVER=SPOOLES/I' "$job.inp"
   "$BIN" -i "$job"; rc=$?
 fi

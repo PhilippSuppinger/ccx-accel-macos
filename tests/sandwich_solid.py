@@ -1,4 +1,4 @@
-"""Sandwichstreifen als Volumenmodell (C3D8I), gleiche Daten wie sandwich.py, Decken 1 Element, Kern nzc Elemente.
+"""Sandwich strip as solid model (C3D8I), same data as sandwich.py, 1 element per face sheet, nzc elements through the core.
 Aufruf: python3 sandwich_solid.py <name> <deckwinkel> [nzc]"""
 import sys, math
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
@@ -36,7 +36,7 @@ def write(name, ang, nzc=6, nx=100, ny=10):
         f.write(f'*MATERIAL,NAME=KERN\n*ELASTIC\n{EC},{NUC}\n')
         f.write('*SOLID SECTION,ELSET=FACE,MATERIAL=CFK,ORIENTATION=OF\n*SOLID SECTION,ELSET=CORE,MATERIAL=KERN\n')
         f.write('*BOUNDARY\nLEFT,3,3\nRIGHT,3,3\nPIN,1,2\nX0,2,2\n*STEP\n*STATIC\n*DLOAD\n')
-        top = [e for e in sets['FACE'] if e > nx * ny]  # obere Decke, Flaeche 2 = Oberseite bei C3D8
+        top = [e for e in sets['FACE'] if e > nx * ny]  # top face sheet, face 2 = top side for C3D8
         f.write(''.join(f'{x},P2,{Q}\n' for x in top))
         f.write('*NODE PRINT,NSET=MID\nU\n*END STEP\n')
 

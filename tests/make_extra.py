@@ -1,4 +1,4 @@
-"""Ergaenzt duenn besetzte Funktionen um Varianten (Lastfaktor) und eigene Faelle -> extra/.
+"""Adds variants (load factor) and own cases for sparsely covered features -> extra/.
 Varianten: Zahlenwert am Zeilenende in *CLOAD/*DLOAD/*BOUNDARY/*CFLUX/*DFLUX-Datenzeilen * Faktor."""
 import os, re, shutil, glob, subprocess
 H = os.path.expanduser('~/Documents/FEA'); S = H + '/ccx_tests/CalculiX/ccx_2.24/test'; X = H + '/ccx_corpus/extra'
@@ -27,7 +27,7 @@ def variant(job, fac, tag):
 for job in ['beamnh', 'beamog', 'beamhf', 'mohr1', 'mohr2', 'rotor', 'rotor2', 'induction', 'induction2']:
     for fac, tag in ((0.5, 'f05'), (1.5, 'f15')): variant(job, fac, tag)
 
-# eigene Composite-Faelle (Sandwichstreifen, verifiziert gegen Sandwichtheorie/Volumenmodell)
+# own composite cases (sandwich strips, verified against sandwich theory / solid model)
 os.makedirs(f'{X}/sandwich', exist_ok=True)
 for a in (0, 90, 45, 30):
     subprocess.run(['python3', f'{H}/ccx_tests/sandwich.py', f'sw{a}', str(a), '40', '6'], cwd=f'{X}/sandwich', check=True)

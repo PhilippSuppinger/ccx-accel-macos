@@ -1,6 +1,6 @@
-"""Kragbalken (C3D8I) als CalculiX-Deck mit analytischer Referenz (Timoshenko).
-Aufruf: python3 cantilever.py <name> <nx> <ny> <nz>  -> <name>.inp, druckt Referenz-Durchbiegung [mm].
-L=1000, b=h=100 mm, S235-Stahl, Endlast P=10 kN in -z (gleichmaessig auf Endflaeche)."""
+"""Cantilever (C3D8I) as CalculiX deck with analytical reference (Timoshenko).
+Usage: python3 cantilever.py <name> <nx> <ny> <nz>  -> <name>.inp, prints the reference deflection [mm].
+L=1000, b=h=100 mm, S235 steel, tip load P=10 kN in -z (uniform over the end face)."""
 import sys
 L, B, H, E, NU, P = 1000.0, 100.0, 100.0, 210000.0, 0.3, 10000.0
 
@@ -31,7 +31,7 @@ def write(name, nx, ny, nz):
         f.write('*NSET, NSET=TIP\n' + ''.join(f'{n},\n' for n in tip))
         f.write(f'*MATERIAL, NAME=ST\n*ELASTIC\n{E}, {NU}\n*SOLID SECTION, ELSET=EALL, MATERIAL=ST\n')
         f.write('*BOUNDARY\nFIX, 1, 3\n*STEP\n*STATIC\n*CLOAD\n')
-        # konsistente Knotenkraefte fuer bilineare Endflaeche: Gewichte 1/2/4 (Ecke/Kante/innen)
+        # consistent nodal forces for a bilinear end face: weights 1/2/4 (corner/edge/interior)
         w = {}
         for k in range(nz + 1):
             for j in range(ny + 1):

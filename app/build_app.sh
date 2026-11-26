@@ -1,5 +1,5 @@
 #!/bin/bash
-# Baut "CCX Queue.app" (nur Xcode Command Line Tools noetig) und legt das ccx-Paket hinein.
+# Builds "CCX Queue.app" (needs only Xcode Command Line Tools) and bundles the ccx package.
 set -euo pipefail
 A=$(cd "$(dirname "$0")" && pwd); R=$(dirname "$A"); APP="$R/CCX Queue.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/ccx"
@@ -13,7 +13,7 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>CFBundleIdentifier</key><string>io.github.ccx-accel-macos.queue</string>
 <key>CFBundleExecutable</key><string>CCXQueue</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.1.0</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleDocumentTypes</key><array><dict>
@@ -26,4 +26,4 @@ cat > "$APP/Contents/Info.plist" <<P
 </dict></plist>
 P
 codesign --force --deep -s - "$APP"
-echo "fertig: $APP"
+echo "done: $APP"

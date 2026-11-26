@@ -1,14 +1,14 @@
-// CCX Queue – Drag-and-Drop-Warteschlange fuer ccx (CalculiX + Apple Accelerate).
-// Bau: app/build_app.sh  ->  CCX Queue.app (enthaelt bin/, lib/, share/ des Pakets)
+// CCX Queue – drag-and-drop job queue for ccx (CalculiX + Apple Accelerate).
+// Build: app/build_app.sh  ->  CCX Queue.app (bundles bin/, lib/, share/)
 import SwiftUI
 import Combine
 import UniformTypeIdentifiers
 
-enum Status: Equatable { case wartet, laeuft, fertig, fehler(Int32), abgebrochen }
+enum Status: Equatable { case queued, running, done, failed(Int32), cancelled }
 
 final class Job: ObservableObject, Identifiable {
     let id = UUID(); let url: URL; let estMB: Double
-    @Published var status = Status.wartet
+    @Published var status = Status.queued
     @Published var threads = 0
     @Published var start: Date?; @Published var end: Date?
     @Published var lastLine = ""
@@ -16,7 +16,7 @@ final class Job: ObservableObject, Identifiable {
     init(url: URL) {
         self.url = url
         let mb = Double((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) / 1e6
-        estMB = max(300, mb * 40)   // grobe Schaetzung: Arbeitsspeicher ~ 40 x Deckgroesse
+        estMB = max(300, mb * 40)   // rough estimate: memory ~ 40 x deck size
     }
     var name: String { url.lastPathComponent }
 }
@@ -32,33 +32,33 @@ final class Queue: ObservableObject {
         if !ccxPath.isEmpty { return ccxPath }
         return Bundle.main.resourceURL!.appendingPathComponent("ccx/bin/ccx").path
     }
-    var running: [Job] { jobs.filter { $0.status == .laeuft } }
+    var running: [Job] { jobs.filter { $0.status == .running } }
 
     func add(_ urls: [URL]) {
-        for u in urls where u.pathExtension.lowercased() == "inp" && !jobs.contains(where: { $0.url == u && $0.status == .wartet }) {
+        for u in urls where u.pathExtension.lowercased() == "inp" && !jobs.contains(where: { $0.url == u && $0.status == .queued }) {
             jobs.append(Job(url: u))
         }
         schedule()
     }
 
-    /// Grosse Decks (Schaetzung > halbes RAM-Budget) laufen allein mit allen Kernen.
-    /// Kleine laufen parallel mit je 2 Threads, solange Kerne und RAM-Budget reichen.
+    /// Large decks (estimate > half the RAM budget) run alone on all cores.
+    /// Small decks run in parallel with 2 threads each while cores and RAM allow.
     func schedule() {
         let budget = Double(ramGB) * 1024
-        for j in jobs where j.status == .wartet {
+        for j in jobs where j.status == .queued {
             let run = running
             let big = j.estMB > budget / 2
-            if run.contains(where: { $0.estMB > budget / 2 }) { return }           // grosser Lauf blockiert
+            if run.contains(where: { $0.estMB > budget / 2 }) { return }           // a large job blocks
             if big {
-                if !run.isEmpty { return }                                          // warten, bis frei
+                if !run.isEmpty { return }                                          // wait until idle
                 launch(j, threads: cores); return
             }
             let usedCores = run.reduce(0) { $0 + $1.threads }
             let usedRAM = run.reduce(0.0) { $0 + $1.estMB }
             let t = min(2, cores)
             guard usedCores + t <= cores, usedRAM + j.estMB <= budget else { return }
-            // nur ein kleiner Job wartet -> er bekommt alle freien Kerne
-            let waiting = jobs.filter { $0.status == .wartet }.count
+            // only one job waiting -> give it all free cores
+            let waiting = jobs.filter { $0.status == .queued }.count
             launch(j, threads: waiting == 1 ? cores - usedCores : t)
         }
     }
@@ -78,19 +78,19 @@ final class Queue: ObservableObject {
             pipe.fileHandleForReading.readabilityHandler = nil
             DispatchQueue.main.async {
                 j.end = Date()
-                if j.status == .laeuft { j.status = p.terminationStatus == 0 ? .fertig : .fehler(p.terminationStatus) }
+                if j.status == .running { j.status = p.terminationStatus == 0 ? .done : .failed(p.terminationStatus) }
                 self.schedule()
             }
         }
-        j.threads = threads; j.start = Date(); j.status = .laeuft; j.proc = p
-        do { try p.run() } catch { j.status = .fehler(-1); j.lastLine = error.localizedDescription }
+        j.threads = threads; j.start = Date(); j.status = .running; j.proc = p
+        do { try p.run() } catch { j.status = .failed(-1); j.lastLine = error.localizedDescription }
     }
 
     func cancel(_ j: Job) {
-        if j.status == .laeuft { j.status = .abgebrochen; j.proc?.terminate() }
-        else if j.status == .wartet { jobs.removeAll { $0.id == j.id } }
+        if j.status == .running { j.status = .cancelled; j.proc?.terminate() }
+        else if j.status == .queued { jobs.removeAll { $0.id == j.id } }
     }
-    func clearDone() { jobs.removeAll { [.fertig, .abgebrochen].contains($0.status) || { if case .fehler = $0.status { return true }; return false }($0) } }
+    func clearDone() { jobs.removeAll { [.done, .cancelled].contains($0.status) || { if case .failed = $0.status { return true }; return false }($0) } }
 }
 
 struct JobRow: View {
@@ -105,11 +105,11 @@ struct JobRow: View {
         HStack {
             Group {
                 switch job.status {
-                case .wartet: Image(systemName: "clock").foregroundStyle(.secondary)
-                case .laeuft: ProgressView().controlSize(.small)
-                case .fertig: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                case .fehler: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
-                case .abgebrochen: Image(systemName: "stop.circle").foregroundStyle(.secondary)
+                case .queued: Image(systemName: "clock").foregroundStyle(.secondary)
+                case .running: ProgressView().controlSize(.small)
+                case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                case .failed: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+                case .cancelled: Image(systemName: "stop.circle").foregroundStyle(.secondary)
                 }
             }.frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
@@ -118,11 +118,11 @@ struct JobRow: View {
             }
             Spacer()
             Text(elapsed).monospacedDigit().foregroundStyle(.secondary)
-            if job.status == .wartet || job.status == .laeuft {
-                Button { q.cancel(job) } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Abbrechen")
+            if job.status == .queued || job.status == .running {
+                Button { q.cancel(job) } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Cancel")
             } else {
                 Button { NSWorkspace.shared.activateFileViewerSelecting([job.url]) } label: { Image(systemName: "folder") }
-                    .buttonStyle(.borderless).help("Im Finder zeigen")
+                    .buttonStyle(.borderless).help("Show in Finder")
             }
         }
         .padding(.vertical, 3)
@@ -130,11 +130,11 @@ struct JobRow: View {
     }
     var detail: String {
         switch job.status {
-        case .wartet: return "wartet · geschätzt \(Int(job.estMB)) MB"
-        case .laeuft: return "\(job.threads) Kerne · \(job.lastLine)"
-        case .fertig: return "fertig · Ergebnisse neben dem Deck"
-        case .fehler(let c): return "Fehler (rc \(c)) · \(job.lastLine)"
-        case .abgebrochen: return "abgebrochen"
+        case .queued: return "queued · est. \(Int(job.estMB)) MB"
+        case .running: return "\(job.threads) cores · \(job.lastLine)"
+        case .done: return "done · results next to the deck"
+        case .failed(let c): return "failed (rc \(c)) · \(job.lastLine)"
+        case .cancelled: return "cancelled"
         }
     }
 }
@@ -147,16 +147,16 @@ struct MainView: View {
             if q.jobs.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "square.and.arrow.down.on.square").font(.system(size: 48)).foregroundStyle(.secondary)
-                    Text(".inp-Dateien hierher ziehen").font(.title3)
-                    Text("Ergebnisse (.frd, .dat) landen neben dem Deck").font(.caption).foregroundStyle(.secondary)
+                    Text("Drop .inp files here").font(.title3)
+                    Text("Results (.frd, .dat) are written next to the deck").font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(q.jobs) { JobRow(job: $0, q: q) }
                 HStack {
-                    Text("\(q.running.count) laufen · \(q.jobs.filter { $0.status == .wartet }.count) warten · \(q.cores) Kerne, \(q.ramGB) GB")
+                    Text("\(q.running.count) running · \(q.jobs.filter { $0.status == .queued }.count) queued · \(q.cores) cores, \(q.ramGB) GB")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Erledigte entfernen") { q.clearDone() }
+                    Button("Clear finished") { q.clearDone() }
                 }.padding(8)
             }
         }
@@ -171,8 +171,8 @@ struct MainView: View {
             return true
         }
         .toolbar {
-            Button { pick() } label: { Image(systemName: "plus") }.help("Decks auswählen")
-            SettingsLink { Image(systemName: "gearshape") }.help("Einstellungen")
+            Button { pick() } label: { Image(systemName: "plus") }.help("Add decks")
+            SettingsLink { Image(systemName: "gearshape") }.help("Settings")
         }
     }
     func pick() {
@@ -188,16 +188,16 @@ struct SettingsView: View {
     let maxRAM = Int(ProcessInfo.processInfo.physicalMemory >> 30)
     var body: some View {
         Form {
-            Stepper("Kerne: \(q.cores) von \(maxCores)", value: $q.cores, in: 1...maxCores)
-            Stepper("Arbeitsspeicher: \(q.ramGB) GB von \(maxRAM)", value: $q.ramGB, in: 2...maxRAM)
-            Text("Lass 2 Kerne und etwas RAM frei, wenn du nebenher arbeitest.").font(.caption).foregroundStyle(.secondary)
-            Picker("Löser", selection: $q.solver) {
-                Text("Auto (Accelerate für linear-statisch)").tag("auto")
-                Text("Accelerate für alles").tag("accel")
-                Text("Nur SPOOLES").tag("spooles")
-                Text("Wie im Deck (SOLVER=)").tag("deck")
+            Stepper("CPU cores: \(q.cores) of \(maxCores)", value: $q.cores, in: 1...maxCores)
+            Stepper("RAM budget: \(q.ramGB) GB of \(maxRAM)", value: $q.ramGB, in: 2...maxRAM)
+            Text("Leave 2 cores and some RAM free if you keep working while jobs run.").font(.caption).foregroundStyle(.secondary)
+            Picker("Solver", selection: $q.solver) {
+                Text("Auto (Accelerate for linear static)").tag("auto")
+                Text("Accelerate for everything").tag("accel")
+                Text("SPOOLES only").tag("spooles")
+                Text("As in deck (SOLVER=)").tag("deck")
             }
-            TextField("ccx-Pfad (leer = mitgeliefert)", text: $q.ccxPath)
+            TextField("ccx path (empty = bundled)", text: $q.ccxPath)
         }
         .padding(20).frame(width: 440)
         .onChange(of: q.cores) { q.schedule() }.onChange(of: q.ramGB) { q.schedule() }
@@ -213,12 +213,12 @@ struct SettingsView: View {
     }
 }
 
-/// .inp aufs Dock-Symbol ziehen oder "Öffnen mit" funktioniert auch.
+/// Dropping .inp on the Dock icon or "Open With" also works.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var pending: [URL] = []
     var q: Queue? { didSet { q?.add(pending); pending = [] } }
     func application(_ app: NSApplication, open urls: [URL]) { if let q { q.add(urls) } else { pending += urls } }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool {
-        !(q?.jobs.contains { $0.status == .laeuft } ?? false)
+        !(q?.jobs.contains { $0.status == .running } ?? false)
     }
 }

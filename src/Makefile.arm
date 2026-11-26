@@ -13,4 +13,4 @@ OBJ=$(SCCXF:.f=.o) $(filter-out ccx_2.24step.o,$(SCCXC:.c=.o)) ccx_2.24.o buildi
 ccx_accel: $(OBJ)
 	$(FC) -O2 -o $@ $(OBJ) -L$(E)/lib -Wl,-rpath,$(E)/lib $(SP)/spooles.a -larpack -framework Accelerate -lomp -lpthread -lm -fopenmp
 
-# -ffp-contract=off: keine FMA-Zusammenfassung (ARM), sonst divergiert z. B. mohr1 (Mohr-Coulomb) -> Verhalten wie x86
+# -ffp-contract=off: no FMA contraction (ARM), otherwise e.g. mohr1 (Mohr-Coulomb) diverges -> same behaviour as x86

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Waehlt den Gleichungsloeser fuer ein CalculiX-Deck und setzt SOLVER= im Deck.
-# Aufruf: ccx_route.sh <job> [linear|all]   (im Arbeitsordner)  -> gibt "accel" oder "spooles" aus
-#   linear (Standard): Apple Accelerate nur fuer linear-statische Decks, sonst SPOOLES
-#   all:               Apple Accelerate fuer alles (mit eingebautem Rueckfall auf SPOOLES)
-# Accelerate haengt im Binary an SOLVER=PARDISO.
+# Chooses the linear solver for a CalculiX deck and sets SOLVER= in the deck.
+# Usage: ccx_route.sh <job> [linear|all]   (in the job folder)  -> prints "accel" or "spooles"
+#   linear (default): Apple Accelerate only for linear static decks, else SPOOLES
+#   all:              Apple Accelerate for everything (built-in fallback to SPOOLES)
+# In the binary, Accelerate is selected by SOLVER=PARDISO.
 j="$1"; scope="${2:-linear}"
 nonlin='^\*(PLASTIC|MOHR COULOMB|CYCLIC HARDENING|DAMAGE INITIATION|CONTACT DAMPING|FRICTION|SURFACE INTERACTION|HYPERELASTIC|HYPERFOAM|CREEP|DEFORMATION PLASTICITY|CONTACT PAIR|GAP|FREQUENCY|BUCKLE|DYNAMIC|MODAL DYNAMIC|STEADY STATE DYNAMICS|HEAT TRANSFER|COUPLED TEMPERATURE|UNCOUPLED TEMPERATURE|VISCO|USER MATERIAL|COMPLEX FREQUENCY|SENSITIVITY|CRACK PROPAGATION|ELECTROMAGNETICS|GREEN|SUBSTRUCTURE)'
-setsolver() {  # $1 = PARDISO|SPOOLES; vorhandene SOLVER= ersetzen, fehlende an Analyse-Schluesselwoerter anhaengen
+setsolver() {  # $1 = PARDISO|SPOOLES; replace existing SOLVER=, append it to analysis keywords otherwise
   sed -i '' -E "s/SOLVER *= *[A-Z ]+(,|$)/SOLVER=$1\1/I" "$j.inp"
   sed -i '' -E "/SOLVER *=/I!s/^\*(STATIC|FREQUENCY|BUCKLE|DYNAMIC|HEAT TRANSFER|COUPLED TEMPERATURE-DISPLACEMENT|UNCOUPLED TEMPERATURE-DISPLACEMENT|STEADY STATE DYNAMICS|COMPLEX FREQUENCY|SENSITIVITY|GREEN)([, ].*)?$/*\1, SOLVER=$1\2/I" "$j.inp"
 }

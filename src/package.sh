@@ -1,11 +1,11 @@
 #!/bin/bash
-# Baut ein eigenstaendiges Paket: <ziel>/bin/ccx_accel + <ziel>/lib/*.dylib (rpath @executable_path/../lib).
-# Aufruf: package.sh <ziel>    (z. B. ~/Documents/FEA/Bridge)
+# Builds a self-contained package: <dest>/bin/ccx_accel + <dest>/lib/*.dylib (rpath @executable_path/../lib).
+# Usage: package.sh <dest> [binary]
 set -e
-Z=${1:?Ziel fehlt}; E=${FEMA:-$HOME/mamba/envs/fema}/lib; B=${2:-$(cd "$(dirname "$0")" && pwd)/arm/ccx_accel}
+Z=${1:?destination missing}; E=${FEMA:-$HOME/mamba/envs/fema}/lib; B=${2:-$(cd "$(dirname "$0")" && pwd)/arm/ccx_accel}
 mkdir -p "$Z/bin" "$Z/lib"
 cp "$B" "$Z/bin/ccx_accel"
-# alle @rpath-Abhaengigkeiten rekursiv einsammeln
+# collect all @rpath dependencies recursively
 todo=("$Z/bin/ccx_accel"); seen=" "
 while [ ${#todo[@]} -gt 0 ]; do
   f=${todo[0]}; todo=("${todo[@]:1}")
@@ -27,5 +27,5 @@ for l in "$Z"/lib/*.dylib; do
 done
 install_name_tool -add_rpath "@executable_path/../lib" "$Z/bin/ccx_accel"
 codesign --force -s - "$Z/bin/ccx_accel" "$Z"/lib/*.dylib 2>/dev/null
-echo "Paket: $Z"; ls "$Z/lib"
+echo "package: $Z"; ls "$Z/lib"
 otool -l "$Z/bin/ccx_accel" | grep -A2 LC_RPATH | grep path
