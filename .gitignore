@@ -1,0 +1,6 @@
+bin/ccx_accel
+lib/
+build/
+tests/runs/
+*.zip
+.DS_Store

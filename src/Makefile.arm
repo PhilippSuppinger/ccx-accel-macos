@@ -1,0 +1,16 @@
+include Makefile.inc
+E?=$(HOME)/mamba/envs/fema
+SP?=../spooles
+CC=$(E)/bin/arm64-apple-darwin20.0.0-clang
+FC=$(E)/bin/arm64-apple-darwin20.0.0-gfortran
+CFLAGS=-O2 -ffp-contract=off -DARCH="Linux" -DSPOOLES -DPARDISO -DARPACK -DMATRIXSTORAGE -DNETWORKOUT -Xpreprocessor -fopenmp -I../inc -I$(SP) -I$(E)/include -Wno-implicit-function-declaration -Wno-int-conversion
+FFLAGS=-O2 -ffp-contract=off -cpp -fopenmp -fallow-argument-mismatch -w
+.c.o:
+	$(CC) $(CFLAGS) -c $<
+.f.o:
+	$(FC) $(FFLAGS) -c $<
+OBJ=$(SCCXF:.f=.o) $(filter-out ccx_2.24step.o,$(SCCXC:.c=.o)) ccx_2.24.o buildinfo.o accel_pardiso.o spooles_fallback.o
+ccx_accel: $(OBJ)
+	$(FC) -O2 -o $@ $(OBJ) -L$(E)/lib -Wl,-rpath,$(E)/lib $(SP)/spooles.a -larpack -framework Accelerate -lomp -lpthread -lm -fopenmp
+
+# -ffp-contract=off: keine FMA-Zusammenfassung (ARM), sonst divergiert z. B. mohr1 (Mohr-Coulomb) -> Verhalten wie x86
